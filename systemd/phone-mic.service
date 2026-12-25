@@ -1,0 +1,11 @@
+[Unit]
+Description=Omarchy Phone Mic (scrcpy + PipeWire virtual mic)
+After=pipewire.service pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/phone-mic
+Restart=no
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,18 @@
+{
+  "tooltip.active": "Phone Mic: Activo (%1)",
+  "tooltip.inactive": "Phone Mic: Inactivo",
+  "title": "Micrófono Celular",
+  "status.active": "Activo — %1",
+  "status.inactive": "Inactivo",
+  "status.busy": "Procesando...",
+  "action.start": "Activar micrófono",
+  "action.stop": "Detener micrófono",
+  "action.connectToggle": "Conectar dispositivo",
+  "action.connectSubmit": "Conectar",
+  "action.pairSubmit": "Emparejar",
+  "connect.ipPlaceholder": "IP (ej. 192.168.80.30)",
+  "connect.portPlaceholder": "Puerto (ej. 46235)",
+  "connect.codePlaceholder": "Código de 6 dígitos",
+  "connect.pairToggle": "Dispositivo nuevo (emparejar)",
+  "error.noDevice": "No se logró la conexión. Por favor activa la Depuración inalámbrica en tu celular."
+}

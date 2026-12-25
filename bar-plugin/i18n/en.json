@@ -1,0 +1,18 @@
+{
+  "tooltip.active": "Phone Mic: Active (%1)",
+  "tooltip.inactive": "Phone Mic: Inactive",
+  "title": "Phone Mic",
+  "status.active": "Active — %1",
+  "status.inactive": "Inactive",
+  "status.busy": "Working...",
+  "action.start": "Activate microphone",
+  "action.stop": "Stop microphone",
+  "action.connectToggle": "Connect new device",
+  "action.connectSubmit": "Connect",
+  "action.pairSubmit": "Pair & Connect",
+  "connect.ipPlaceholder": "IP (e.g. 192.168.80.30)",
+  "connect.portPlaceholder": "Port (e.g. 46235)",
+  "connect.codePlaceholder": "6-digit pairing code",
+  "connect.pairToggle": "New device (requires pairing code)",
+  "error.noDevice": "Connection failed. Please enable Wireless Debugging on your phone."
+}

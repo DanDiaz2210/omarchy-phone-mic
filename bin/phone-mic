@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Omarchy Phone Mic — daemon script (run directly or via systemd --user)
+
+if ! command -v scrcpy >/dev/null 2>&1; then
+  echo "Error: scrcpy no está instalado. Instálalo con: sudo pacman -S scrcpy" >&2
+  exit 1
+fi
+
+if ! command -v adb >/dev/null 2>&1; then
+  echo "Error: adb no está instalado. Instálalo con: sudo pacman -S android-tools" >&2
+  exit 1
+fi
+
+if ! command -v pactl >/dev/null 2>&1; then
+  echo "Error: pactl no está instalado (pipewire-pulse)." >&2
+  exit 1
+fi
+
+# Buscar dispositivo ya conectado o descubrirlo automáticamente por mDNS
+DEVICE=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+
+if [ -z "$DEVICE" ]; then
+  MDNS_ADDR=$(adb mdns services 2>/dev/null | awk '/_adb-tls-connect\._tcp/ {print $NF; exit}')
+  if [ -n "$MDNS_ADDR" ]; then
+    echo "Conectando automáticamente a $MDNS_ADDR..."
+    adb connect "$MDNS_ADDR" >/dev/null 2>&1 || true
+    DEVICE=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+  fi
+fi
+
+if [ -z "$DEVICE" ]; then
+  echo "No se logró la conexión con el celular. Activa la Depuración inalámbrica en tu celular e intenta de nuevo." >&2
+  exit 2
+fi
+
+MOD_SINK=""
+MOD_RAW=""
+MOD_AEC=""
+PREV_SOURCE=$(pactl get-default-source 2>/dev/null || true)
+
+cleanup() {
+  if [ -n "$PREV_SOURCE" ] && [ "$PREV_SOURCE" != "PhoneMic" ]; then
+    pactl set-default-source "$PREV_SOURCE" >/dev/null 2>&1 || true
+  fi
+  [ -n "$MOD_AEC" ] && pactl unload-module "$MOD_AEC" >/dev/null 2>&1 || true
+  [ -n "$MOD_RAW" ] && pactl unload-module "$MOD_RAW" >/dev/null 2>&1 || true
+  [ -n "$MOD_SINK" ] && pactl unload-module "$MOD_SINK" >/dev/null 2>&1 || true
+  echo "Micrófono virtual PhoneMic detenido."
+}
+trap cleanup EXIT INT TERM
+
+MOD_SINK=$(pactl load-module module-null-sink \
+  sink_name=PhoneMic_Sink \
+  sink_properties=device.description=PhoneMic_Sink)
+
+if [ -f /usr/lib/pipewire-0.3/libpipewire-module-echo-cancel.so ]; then
+  MOD_RAW=$(pactl load-module module-remap-source \
+    master=PhoneMic_Sink.monitor \
+    source_name=PhoneMic_Raw \
+    source_properties=device.description=PhoneMic_Raw)
+  if MOD_AEC=$(pactl load-module module-echo-cancel \
+    source_master=PhoneMic_Raw \
+    source_name=PhoneMic \
+    source_properties=device.description=PhoneMic \
+    aec_method=webrtc 2>/dev/null); then
+    echo "Cancelación de eco WebRTC (AEC) activada."
+  else
+    MOD_AEC=""
+    pactl unload-module "$MOD_RAW" >/dev/null 2>&1 || true
+    MOD_RAW=$(pactl load-module module-remap-source \
+      master=PhoneMic_Sink.monitor \
+      source_name=PhoneMic \
+      source_properties=device.description=PhoneMic)
+  fi
+else
+  MOD_RAW=$(pactl load-module module-remap-source \
+    master=PhoneMic_Sink.monitor \
+    source_name=PhoneMic \
+    source_properties=device.description=PhoneMic)
+fi
+
+pactl set-default-source PhoneMic
+pactl set-source-volume PhoneMic 125%
+
+echo "Micrófono virtual 'PhoneMic' activo (conectado a $DEVICE)."
+
+PIPEWIRE_NODE=PhoneMic_Sink exec scrcpy \
+  -s "$DEVICE" \
+  --no-video \
+  --no-window \
+  --audio-source=mic \
+  --audio-buffer=30

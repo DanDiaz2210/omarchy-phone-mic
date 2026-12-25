@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "dandiaz2210.phonemic",
+  "name": "Phone Mic",
+  "version": "1.0.0",
+  "author": "dandiaz2210",
+  "description": "Wireless Android microphone via scrcpy and PipeWire with WebRTC echo cancellation",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Phone Mic",
+    "description": "Use your Android phone as a wireless PipeWire microphone",
+    "category": "Audio",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

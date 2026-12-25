@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Controlador JSON para el plugin de barra de Omarchy (dandiaz2210.phonemic)
+
+SERVICE="phone-mic.service"
+
+json_escape() {
+  python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))'
+}
+
+validate_ip() {
+  local ip="$1"
+  [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+  local IFS='.'
+  read -r o1 o2 o3 o4 <<<"$ip"
+  for oct in "$o1" "$o2" "$o3" "$o4"; do
+    (( oct >= 0 && oct <= 255 )) || return 1
+  done
+  return 0
+}
+
+validate_port() {
+  local port="$1"
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] || return 1
+  (( port >= 1 && port <= 65535 )) || return 1
+  return 0
+}
+
+validate_code() {
+  local code="$1"
+  [[ "$code" =~ ^[0-9]{6}$ ]]
+}
+
+find_device() {
+  local dev
+  dev=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}')
+  if [ -z "$dev" ]; then
+    local mdns
+    mdns=$(adb mdns services 2>/dev/null | awk '/_adb-tls-connect\._tcp/ {print $NF; exit}')
+    if [ -n "$mdns" ]; then
+      adb connect "$mdns" >/dev/null 2>&1 || true
+      dev=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}')
+    fi
+  fi
+  printf '%s' "$dev"
+}
+
+cmd_status() {
+  local active="false"
+  local dev=""
+  local source_ready="false"
+
+  if systemctl --user is-active --quiet "$SERVICE" 2>/dev/null; then
+    active="true"
+  fi
+  dev=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}')
+  if pactl list short sources 2>/dev/null | awk '{print $2}' | grep -qx "PhoneMic"; then
+    source_ready="true"
+  fi
+
+  printf '{"ok":true,"active":%s,"sourceReady":%s,"device":%s}\n' \
+    "$active" "$source_ready" "$(printf '%s' "$dev" | json_escape)"
+}
+
+cmd_start() {
+  local dev
+  dev=$(find_device)
+  if [ -z "$dev" ]; then
+    printf '{"ok":false,"active":false,"code":"NO_DEVICE","message":"No se logró conectar con el celular. Activa la Depuración inalámbrica en tu celular."}\n'
+    return 0
+  fi
+
+  if ! systemctl --user start "$SERVICE" 2>/dev/null; then
+    printf '{"ok":false,"active":false,"code":"SERVICE_ERROR","message":"No se pudo iniciar phone-mic.service."}\n'
+    return 0
+  fi
+
+  # Esperar brevemente a que PhoneMic aparezca en PipeWire
+  local ready="false"
+  for _ in $(seq 1 16); do
+    if ! systemctl --user is-active --quiet "$SERVICE" 2>/dev/null; then
+      break
+    fi
+    if pactl list short sources 2>/dev/null | awk '{print $2}' | grep -qx "PhoneMic"; then
+      ready="true"
+      break
+    fi
+    sleep 0.25
+  done
+
+  if [ "$ready" = "true" ]; then
+    printf '{"ok":true,"active":true,"device":%s,"message":"Micrófono PhoneMic activado."}\n' \
+      "$(printf '%s' "$dev" | json_escape)"
+  else
+    systemctl --user stop "$SERVICE" >/dev/null 2>&1 || true
+    printf '{"ok":false,"active":false,"code":"CONNECT_FAILED","message":"No se logró conectar con el celular. Activa la Depuración inalámbrica en tu celular."}\n'
+  fi
+}
+
+cmd_stop() {
+  systemctl --user stop "$SERVICE" >/dev/null 2>&1 || true
+  printf '{"ok":true,"active":false,"message":"Servicio detenido."}\n'
+}
+
+cmd_connect() {
+  local ip="${1:-}"
+  local port="${2:-}"
+  if ! validate_ip "$ip" || ! validate_port "$port"; then
+    printf '{"ok":false,"message":"IP o puerto inválido."}\n'
+    return 0
+  fi
+
+  local out
+  if out=$(adb connect "$ip:$port" 2>&1) && printf '%s' "$out" | grep -qiE "connected to|already connected"; then
+    printf '{"ok":true,"device":%s,"message":%s}\n' \
+      "$(printf '%s:%s' "$ip" "$port" | json_escape)" \
+      "$(printf '%s' "$out" | json_escape)"
+  else
+    printf '{"ok":false,"message":%s}\n' "$(printf '%s' "${out:-No se pudo conectar}" | json_escape)"
+  fi
+}
+
+cmd_pair() {
+  local ip="${1:-}"
+  local port="${2:-}"
+  local code="${3:-}"
+  if ! validate_ip "$ip" || ! validate_port "$port" || ! validate_code "$code"; then
+    printf '{"ok":false,"message":"IP, puerto o código de 6 dígitos inválido."}\n'
+    return 0
+  fi
+
+  local out
+  if out=$(printf '%s\n' "$code" | adb pair "$ip:$port" 2>&1) && printf '%s' "$out" | grep -qi "Successfully paired"; then
+    printf '{"ok":true,"message":%s}\n' "$(printf '%s' "$out" | json_escape)"
+  else
+    printf '{"ok":false,"message":%s}\n' "$(printf '%s' "${out:-No se pudo emparejar}" | json_escape)"
+  fi
+}
+
+case "${1:-status}" in
+  status) cmd_status ;;
+  start) cmd_start ;;
+  stop) cmd_stop ;;
+  connect) cmd_connect "${2:-}" "${3:-}" ;;
+  pair) cmd_pair "${2:-}" "${3:-}" "${4:-}" ;;
+  *)
+    printf '{"ok":false,"message":"Subcomando desconocido."}\n'
+    exit 1
+    ;;
+esac
