@@ -116,6 +116,15 @@ BarWidget {
     onTriggered: root.refreshStatus()
   }
 
+  Connections {
+    target: root.bar
+    function onActivePopoutChanged() {
+      if (root.popupOpen && root.bar && root.bar.activePopout !== root) {
+        root.popupOpen = false
+      }
+    }
+  }
+
   WidgetButton {
     id: button
     anchors.fill: parent
@@ -149,15 +158,30 @@ BarWidget {
       id: column
       width: parent.width
       spacing: Style.space(8)
+      Keys.onEscapePressed: root.close()
 
-      Text {
+      Row {
         width: parent.width
-        textFormat: Text.PlainText
-        text: strings.t("title")
-        color: Commons.Color.popups.text
-        font.family: Style.font.family
-        font.pixelSize: Style.font.subtitle
-        font.bold: true
+        spacing: Style.space(6)
+
+        Text {
+          width: parent.width - closeBtn.width - parent.spacing
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: strings.t("title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+        }
+
+        Button {
+          id: closeBtn
+          text: "✕"
+          horizontalPadding: Style.space(6)
+          verticalPadding: Style.space(2)
+          onClicked: root.close()
+        }
       }
 
       Text {
